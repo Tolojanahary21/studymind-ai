@@ -19,7 +19,8 @@ class Question(Base):
 
     quiz_id = Column(
         Integer,
-        ForeignKey("quizzes.id")
+        ForeignKey("quizzes.id"),
+        index=True,
     )
 
     difficulty = Column(String)

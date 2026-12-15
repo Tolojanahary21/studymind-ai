@@ -1,22 +1,22 @@
 from passlib.context import CryptContext
 from jose import jwt, JWTError
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Optional
-import os
-from dotenv import load_dotenv
 
-load_dotenv()
+from app.core.config import JWT_SECRET
 
-SECRET_KEY = os.getenv("JWT_SECRET")
-
-print("SECRET_KEY =", SECRET_KEY)
 pwd_context = CryptContext(
     schemes=["bcrypt"],
     deprecated="auto"
 )
 
-SECRET_KEY = os.getenv("JWT_SECRET")
 ALGORITHM = "HS256"
+
+
+def _secret_key() -> str:
+    if not JWT_SECRET or len(JWT_SECRET) < 32:
+        raise RuntimeError("JWT_SECRET must contain at least 32 characters.")
+    return JWT_SECRET
 
 
 # -----------------------------
@@ -24,6 +24,8 @@ ALGORITHM = "HS256"
 # -----------------------------
 
 def hash_password(password: str) -> str:
+    if len(password.encode("utf-8")) > 72:
+        raise ValueError("Password must be at most 72 bytes.")
     return pwd_context.hash(password)
 
 
@@ -45,7 +47,7 @@ def create_access_token(data: dict) -> str:
 
     to_encode = data.copy()
 
-    expire = datetime.utcnow() + timedelta(days=1)
+    expire = datetime.now(timezone.utc) + timedelta(hours=12)
 
     to_encode.update(
         {
@@ -55,7 +57,7 @@ def create_access_token(data: dict) -> str:
 
     encoded_jwt = jwt.encode(
         to_encode,
-        SECRET_KEY,
+        _secret_key(),
         algorithm=ALGORITHM
     )
 
@@ -74,7 +76,7 @@ def decode_token(
 
         payload = jwt.decode(
             token,
-            SECRET_KEY,
+            _secret_key(),
             algorithms=[ALGORITHM]
         )
 

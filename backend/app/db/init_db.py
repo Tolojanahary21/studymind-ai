@@ -1,14 +1,9 @@
-from app.db.database import Base
-from app.db.database import engine
-from app.models.user import User
-from app.models.document import Document
-from app.models.quiz import Quiz
-from app.models.question import Question
-from app.models.quiz_attempt import QuizAttempt
+from pathlib import Path
 
-Base.metadata.create_all(bind=engine)
-User.metadata.create_all(bind=engine)
-Document.metadata.create_all(bind=engine)
-Quiz.metadata.create_all(bind=engine)
-Question.metadata.create_all(bind=engine)
-QuizAttempt.metadata.create_all(bind=engine)
+from alembic import command
+from alembic.config import Config
+
+
+if __name__ == "__main__":
+    backend_dir = Path(__file__).resolve().parents[2]
+    command.upgrade(Config(str(backend_dir / "alembic.ini")), "head")

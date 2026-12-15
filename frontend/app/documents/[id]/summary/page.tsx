@@ -16,14 +16,13 @@ import {
   Clock,
   BookOpen,
   Brain,
-  Zap,
   RotateCcw,
   Eye,
   EyeOff,
   Type,
-  Lightbulb,
 } from 'lucide-react';
-import { getToken, logout as logoutHelper } from '@/lib/auth';
+import { getToken } from '@/lib/auth';
+import { generateSummary } from '@/lib/api';
 
 interface SummaryResponse {
   summary: string;
@@ -65,39 +64,7 @@ export default function SummaryPage() {
           return;
         }
 
-        const response = await fetch(
-          `http://localhost:8000/api/documents/${params.id}/summary`,
-          {
-            method: 'POST',
-            headers: {
-              Authorization: `Bearer ${token}`,
-              'Content-Type': 'application/json',
-            },
-          }
-        );
-
-        if (response.status === 401) {
-          logoutHelper();
-          router.push('/login');
-          return;
-        }
-
-        if (!response.ok) {
-          if (response.status === 404) {
-            throw new Error('Document non trouvé.');
-          }
-          if (response.status === 400) {
-            const errorData = await response.json();
-            throw new Error(
-              errorData.detail || "Le document n'a pas de contenu à résumer."
-            );
-          }
-          throw new Error(
-            `Erreur ${response.status}: Impossible de générer le résumé`
-          );
-        }
-
-        const data: SummaryResponse = await response.json();
+        const data: SummaryResponse = await generateSummary(Number(params.id));
 
         if (!data.summary || data.summary === 'No content available to summarize.') {
           throw new Error("Ce document n'a pas de contenu à résumer.");
@@ -115,9 +82,14 @@ export default function SummaryPage() {
         setWordCount(wordCount);
         setCharCount(charCount);
         setReadingTime(readingTime);
-      } catch (error: any) {
+      } catch (error: unknown) {
         console.error('Erreur:', error);
-        setError(error.message || 'Une erreur est survenue lors du chargement du résumé.');
+        const message = error instanceof Error ? error.message : '';
+        if (message.includes('session a expiré')) {
+          router.push('/login');
+          return;
+        }
+        setError(message || 'Une erreur est survenue lors du chargement du résumé.');
       } finally {
         setLoading(false);
       }
@@ -140,22 +112,7 @@ export default function SummaryPage() {
         return;
       }
 
-      const response = await fetch(
-        `http://localhost:8000/api/documents/${params.id}/summary`,
-        {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${token}`,
-            'Content-Type': 'application/json',
-          },
-        }
-      );
-
-      if (!response.ok) {
-        throw new Error('Erreur lors de la régénération du résumé');
-      }
-
-      const data: SummaryResponse = await response.json();
+      const data: SummaryResponse = await generateSummary(Number(params.id));
       setSummary(data.summary);
 
       const words = data.summary.split(/\s+/).filter((word) => word.length > 0);
@@ -164,8 +121,13 @@ export default function SummaryPage() {
       setReadingTime(Math.max(1, Math.round(words.length / 200)));
 
       showToastMessage('Résumé régénéré avec succès!');
-    } catch (error: any) {
-      setError(error.message || 'Erreur lors de la régénération');
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : '';
+      if (message.includes('session a expiré')) {
+        router.push('/login');
+        return;
+      }
+      setError(message || 'Erreur lors de la régénération');
     } finally {
       setRegenerating(false);
     }
@@ -228,7 +190,7 @@ export default function SummaryPage() {
   };
 
   const goToQuiz = () => {
-    router.push(`/documents/${params.id}/quiz`);
+    router.push(`/generate-quiz/${params.id}`);
   };
 
   const goBack = () => {
@@ -515,7 +477,7 @@ export default function SummaryPage() {
             </div>
             <h2 className="text-xl font-bold text-[#171412]">Résumé généré par IA</h2>
             <span className="ml-auto text-xs bg-[#FBF3DC] text-[#C9A227] px-3 py-1 rounded-full font-medium">
-              Ollama Llama3
+              Gemini
             </span>
           </div>
 

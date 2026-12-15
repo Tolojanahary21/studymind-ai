@@ -64,7 +64,7 @@ export default function LoginPage() {
   }
 
   return (
-    <div className={`${fraunces.variable} ${inter.variable} font-[family-name:var(--font-body)]`}>
+    <div className={`auth-layout ${fraunces.variable} ${inter.variable} font-[family-name:var(--font-body)]`}>
       <div className="flex min-h-screen">
         {/* Brand panel — visible from lg breakpoint up */}
         <div

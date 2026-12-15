@@ -17,7 +17,8 @@ class Quiz(Base):
 
     document_id = Column(
         Integer,
-        ForeignKey("documents.id")
+        ForeignKey("documents.id"),
+        index=True,
     )
 
     questions = relationship(

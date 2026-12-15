@@ -24,7 +24,6 @@ interface Question {
   difficulty: string;
   question: string;
   choices: string[];
-  answer: string;
 }
 
 interface Quiz {
@@ -68,16 +67,18 @@ export default function QuizPage() {
         }
         
         setQuiz(data);
-      } catch (error: any) {
+      } catch (error: unknown) {
         console.error("Erreur de chargement:", error);
-        setError(error.message || "Impossible de charger le quiz. Veuillez réessayer.");
+        const message = error instanceof Error ? error.message : "Impossible de charger le quiz. Veuillez réessayer.";
+        if (message.includes("session a expiré")) router.push('/login');
+        setError(message);
       } finally {
         setLoading(false);
       }
     }
 
     loadQuiz();
-  }, [params.id]);
+  }, [params.id, router]);
 
   const handleAnswer = (questionId: number, choice: string) => {
     if (submitted) return;
@@ -124,24 +125,21 @@ export default function QuizPage() {
         throw new Error(`Veuillez répondre à toutes les questions (${unansweredCount} restante${unansweredCount > 1 ? 's' : ''})`);
       }
 
-      let correctCount = 0;
+      const result = await submitQuiz(quiz.quiz_id, answers);
       const status: AnswerStatus = {};
-
       quiz.questions.forEach((question) => {
-        const isCorrect = answers[question.id] === question.answer;
-        if (isCorrect) correctCount++;
-        
+        const correctAnswer = result.correct_answers[question.id];
         status[question.id] = {
           selected: answers[question.id],
-          isCorrect,
-          correctAnswer: question.answer,
+          isCorrect: answers[question.id] === correctAnswer,
+          correctAnswer,
         };
       });
 
       setAnswerStatus(status);
-      setScore(correctCount);
+      setScore(result.score);
 
-      if (correctCount / quiz.questions.length > 0.7) {
+      if (result.score / result.total_questions > 0.7) {
         confetti({
           particleCount: 150,
           spread: 80,
@@ -150,18 +148,14 @@ export default function QuizPage() {
         });
       }
 
-      await submitQuiz(
-        quiz.quiz_id,
-        correctCount,
-        quiz.questions.length
-      );
-
       setSubmitted(true);
       setShowResults(true);
 
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error("Erreur:", error);
-      setError(error.message || "Erreur lors de la soumission. Veuillez réessayer.");
+      const message = error instanceof Error ? error.message : "Erreur lors de la soumission. Veuillez réessayer.";
+      if (message.includes("session a expiré")) router.push('/login');
+      setError(message);
     } finally {
       setSubmitting(false);
     }
@@ -222,7 +216,7 @@ export default function QuizPage() {
             <AlertCircle className="h-12 w-12 text-white" />
           </div>
           <h2 className="text-2xl font-bold text-gray-800 mb-2">Quiz non trouvé</h2>
-          <p className="text-gray-600 mb-6">Le quiz que vous recherchez n'existe pas.</p>
+          <p className="text-gray-600 mb-6">Le quiz que vous recherchez n&apos;existe pas.</p>
           <button
             onClick={goToDashboard}
             className="bg-gradient-to-r from-indigo-500 to-purple-600 text-white px-6 py-3 rounded-xl hover:shadow-xl transition-all transform hover:scale-105 font-semibold"
@@ -365,6 +359,7 @@ export default function QuizPage() {
                 <div className="space-y-3">
                   {question.choices.map((choice, idx) => {
                     const isSelected = answers[question.id] === choice;
+                    const correctAnswer = answerStatus[question.id]?.correctAnswer;
                     let choiceClassName = "flex items-center gap-4 border-2 rounded-2xl p-4 transition-all duration-300 cursor-pointer ";
                     
                     if (!submitted) {
@@ -372,9 +367,9 @@ export default function QuizPage() {
                         ? "border-indigo-500 bg-gradient-to-r from-indigo-50 to-purple-50 shadow-lg transform scale-[1.02] ring-2 ring-indigo-300"
                         : "border-gray-200 hover:border-indigo-400 hover:bg-gradient-to-r hover:from-indigo-50/50 hover:to-purple-50/50 hover:shadow-lg hover:scale-[1.01]";
                     } else {
-                      if (choice === question.answer) {
+                      if (choice === correctAnswer) {
                         choiceClassName += "border-green-500 bg-gradient-to-r from-green-50 to-emerald-50 shadow-lg ring-2 ring-green-300";
-                      } else if (isSelected && choice !== question.answer) {
+                      } else if (isSelected && choice !== correctAnswer) {
                         choiceClassName += "border-red-500 bg-gradient-to-r from-red-50 to-rose-50 shadow-lg ring-2 ring-red-300";
                       } else {
                         choiceClassName += "border-gray-200 opacity-60";
@@ -396,10 +391,10 @@ export default function QuizPage() {
                           className="w-5 h-5 text-indigo-600 border-gray-300 focus:ring-2 focus:ring-indigo-500 cursor-pointer"
                         />
                         <span className="flex-1 font-medium text-gray-700">{choice}</span>
-                        {submitted && choice === question.answer && (
+                        {submitted && choice === correctAnswer && (
                           <CheckCircle2 className="h-6 w-6 text-green-500 animate-bounce" />
                         )}
-                        {submitted && isSelected && choice !== question.answer && (
+                        {submitted && isSelected && choice !== correctAnswer && (
                           <XCircle className="h-6 w-6 text-red-500 animate-bounce" />
                         )}
                       </label>
@@ -410,7 +405,7 @@ export default function QuizPage() {
                 {submitted && showCorrect && (
                   <div className={`mt-5 p-4 rounded-2xl shadow-inner ${isCorrect ? 'bg-gradient-to-r from-green-50 to-emerald-50 border-2 border-green-300' : 'bg-gradient-to-r from-red-50 to-rose-50 border-2 border-red-300'}`}>
                     <p className="font-medium flex items-center gap-2">
-                      {isCorrect ? '✅ Bonne réponse !' : `❌ La bonne réponse était : ${question.answer}`}
+                      {isCorrect ? '✅ Bonne réponse !' : `❌ La bonne réponse était : ${answerStatus[question.id]?.correctAnswer}`}
                     </p>
                   </div>
                 )}

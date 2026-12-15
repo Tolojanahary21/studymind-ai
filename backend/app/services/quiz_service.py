@@ -17,25 +17,25 @@ class QuizService:
             document_id=document_id
         )
 
-        db.add(quiz)
-        db.commit()
-        db.refresh(quiz)
-
-        for q in quiz_data:
-
-            question = Question(
-                quiz_id=quiz.id,
-                difficulty=q["difficulty"],
-                question=q["question"],
-                choice_a=q["choices"][0],
-                choice_b=q["choices"][1],
-                choice_c=q["choices"][2],
-                choice_d=q["choices"][3],
-                answer=q["answer"]
-            )
-
-            db.add(question)
-
-        db.commit()
-
-        return quiz
+        try:
+            db.add(quiz)
+            db.flush()
+            for item in quiz_data:
+                db.add(
+                    Question(
+                        quiz_id=quiz.id,
+                        difficulty=item["difficulty"],
+                        question=item["question"],
+                        choice_a=item["choices"][0],
+                        choice_b=item["choices"][1],
+                        choice_c=item["choices"][2],
+                        choice_d=item["choices"][3],
+                        answer=item["answer"],
+                    )
+                )
+            db.commit()
+            db.refresh(quiz)
+            return quiz
+        except Exception:
+            db.rollback()
+            raise

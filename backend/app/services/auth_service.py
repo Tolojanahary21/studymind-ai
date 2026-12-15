@@ -1,3 +1,5 @@
+from sqlalchemy import func
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models.user import User
@@ -19,7 +21,7 @@ class AuthService:
 
         existing_user = (
             db.query(User)
-            .filter(User.email == payload.email)
+            .filter(func.lower(User.email) == payload.email.lower())
             .first()
         )
 
@@ -38,13 +40,18 @@ class AuthService:
         )
 
         db.add(user)
-        db.commit()
+        try:
+            db.commit()
+        except IntegrityError as exc:
+            db.rollback()
+            raise ValueError("Email already exists") from exc
         db.refresh(user)
 
         token = create_access_token(
             {
                 "sub": str(user.id),
                 "email": user.email,
+                "ver": user.token_version,
             }
         )
 
@@ -61,7 +68,7 @@ class AuthService:
 
         user = (
             db.query(User)
-            .filter(User.email == payload.email)
+            .filter(func.lower(User.email) == payload.email.lower())
             .first()
         )
 
@@ -82,6 +89,7 @@ class AuthService:
             {
                 "sub": str(user.id),
                 "email": user.email,
+                "ver": user.token_version,
             }
         )
 

@@ -10,6 +10,12 @@ import {
   LogOut,
   Upload,
   X,
+  Trash2,
+  MessageSquareText,
+  History,
+  FolderOpen,
+  UserRound,
+  Save,
 } from 'lucide-react';
 import {
   LineChart,
@@ -21,6 +27,7 @@ import {
   ResponsiveContainer,
 } from 'recharts';
 import { getToken, logout as logoutHelper } from '@/lib/auth';
+import { API_URL, deleteDocument, updateCurrentUser } from '@/lib/api';
 
 // Types
 interface CurrentUser {
@@ -62,8 +69,6 @@ interface DashboardStats {
 }
 
 // Config
-const API_URL = 'http://localhost:8000';
-
 // Helpers
 function getInitials(firstname: string, lastname: string): string {
   const first = firstname?.[0] ?? '';
@@ -91,6 +96,11 @@ export default function DashboardPage() {
   const [error, setError] = useState<string | null>(null);
   const [isUploadingPDF, setIsUploadingPDF] = useState(false);
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
+  const [showProfileEditor, setShowProfileEditor] = useState(false);
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [profileForm, setProfileForm] = useState({ firstname: '', lastname: '', email: '' });
+  const [success, setSuccess] = useState<string | null>(null);
+  const [deletingDocumentId, setDeletingDocumentId] = useState<number | null>(null);
 
   // Load data on mount
   useEffect(() => {
@@ -127,6 +137,7 @@ export default function DashboardPage() {
 
         setStats(statsData);
         setUser(meData);
+        setProfileForm({ firstname: meData.firstname, lastname: meData.lastname, email: meData.email });
       } catch (err) {
         setError(
           err instanceof Error ? err.message : 'Une erreur est survenue.'
@@ -143,6 +154,19 @@ export default function DashboardPage() {
   async function handleUploadPDF(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     if (!file) return;
+
+    setSuccess(null);
+    setError(null);
+    if (!file.name.toLowerCase().endsWith('.pdf')) {
+      setError('Sélectionnez un fichier PDF valide.');
+      event.target.value = '';
+      return;
+    }
+    if (file.size > 15 * 1024 * 1024) {
+      setError('Le fichier dépasse la taille maximale de 15 Mo.');
+      event.target.value = '';
+      return;
+    }
 
     setIsUploadingPDF(true);
 
@@ -174,7 +198,7 @@ export default function DashboardPage() {
         throw new Error('Erreur lors de l\'upload du PDF');
       }
 
-      // Rafraîchir les stats après upload
+      // Refresh the dashboard after the accepted upload.
       const statsToken = getToken();
       if (statsToken) {
         const statsRes = await fetch(`${API_URL}/api/dashboard/stats`, {
@@ -192,11 +216,57 @@ export default function DashboardPage() {
         fileInputRef.current.value = '';
       }
 
-      setError(null);
+      setSuccess('PDF ajouté. Son indexation est en cours.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erreur d\'upload');
     } finally {
       setIsUploadingPDF(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  }
+
+  async function handleDeleteDocument(documentId: number, filename: string) {
+    if (!window.confirm(`Supprimer « ${filename} » et ses quiz ?`)) return;
+    setDeletingDocumentId(documentId);
+    setError(null);
+    setSuccess(null);
+    try {
+      await deleteDocument(documentId);
+      const token = getToken();
+      if (!token) {
+        router.push('/login');
+        return;
+      }
+      const response = await fetch(`${API_URL}/api/dashboard/stats`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!response.ok) throw new Error('Le document a été supprimé, mais le tableau de bord ne s’est pas actualisé.');
+      setStats(await response.json());
+      setSuccess('Document supprimé.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Impossible de supprimer le document.');
+    } finally {
+      setDeletingDocumentId(null);
+    }
+  }
+
+  async function handleSaveProfile(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSavingProfile(true);
+    setError(null);
+    setSuccess(null);
+    try {
+      const updated = await updateCurrentUser(profileForm);
+      setUser(updated);
+      setProfileForm({ firstname: updated.firstname, lastname: updated.lastname, email: updated.email });
+      setShowProfileEditor(false);
+      setSuccess('Profil mis à jour.');
+    } catch (profileError) {
+      const message = profileError instanceof Error ? profileError.message : 'Impossible de mettre à jour le profil.';
+      setError(message);
+      if (message.includes('session a expiré')) router.push('/login');
+    } finally {
+      setSavingProfile(false);
     }
   }
 
@@ -222,7 +292,7 @@ export default function DashboardPage() {
     );
   }
 
-  if (error || !stats || !user) {
+  if (!stats || !user) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#FAF9F6] px-4">
         <div className="max-w-sm rounded-2xl bg-white p-8 text-center shadow-sm">
@@ -243,7 +313,7 @@ export default function DashboardPage() {
   const firstName = user.firstname;
 
   return (
-    <div className="min-h-screen bg-[#FAF9F6]">
+    <div className="dashboard-page min-h-screen bg-[#FAF9F6]">
       <div className="mx-auto max-w-6xl px-6 py-10">
         {/* SECTION 1 — En-tête utilisateur */}
         <header className="mb-10 flex flex-col items-start justify-between gap-6 sm:flex-row sm:items-center">
@@ -256,13 +326,47 @@ export default function DashboardPage() {
                 Bonjour {firstName} 👋
               </h1>
               <p className="text-sm text-[#6B6B66]">
-                Bienvenue sur votre espace d'apprentissage
+                Bienvenue sur votre espace d&apos;apprentissage
               </p>
               <p className="text-xs text-[#6B6B66]">{user.email}</p>
             </div>
           </div>
 
-          <div className="flex gap-3">
+          <div className="learning-orb" aria-hidden="true">
+            <span className="learning-orb-core" />
+            <span className="learning-orb-ring learning-orb-ring-one" />
+            <span className="learning-orb-ring learning-orb-ring-two" />
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            <button
+              onClick={() => setShowProfileEditor(true)}
+              className="flex items-center gap-2 rounded-xl border border-[#E5E2DA] bg-white px-4 py-2 text-sm font-medium text-[#171412] shadow-sm transition-colors hover:bg-[#F3F1EB]"
+            >
+              <UserRound className="h-4 w-4" />
+              Mon profil
+            </button>
+            <button
+              onClick={() => router.push('/documents')}
+              className="flex items-center gap-2 rounded-xl border border-[#E5E2DA] bg-white px-4 py-2 text-sm font-medium text-[#171412] shadow-sm transition-colors hover:bg-[#F3F1EB]"
+            >
+              <FolderOpen className="h-4 w-4" />
+              Documents
+            </button>
+            <button
+              onClick={() => router.push('/chat')}
+              className="flex items-center gap-2 rounded-xl border border-[#E5E2DA] bg-white px-4 py-2 text-sm font-medium text-[#171412] shadow-sm transition-colors hover:bg-[#F3F1EB]"
+            >
+              <MessageSquareText className="h-4 w-4" />
+              Assistant IA
+            </button>
+            <button
+              onClick={() => router.push('/history')}
+              className="flex items-center gap-2 rounded-xl border border-[#E5E2DA] bg-white px-4 py-2 text-sm font-medium text-[#171412] shadow-sm transition-colors hover:bg-[#F3F1EB]"
+            >
+              <History className="h-4 w-4" />
+              Historique
+            </button>
             <button
               onClick={() => fileInputRef.current?.click()}
               disabled={isUploadingPDF}
@@ -296,6 +400,11 @@ export default function DashboardPage() {
         {error && (
           <div className="mb-6 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
             {error}
+          </div>
+        )}
+        {success && (
+          <div role="status" className="mb-6 rounded-lg border border-green-200 bg-green-50 p-4 text-sm text-green-800">
+            {success}
           </div>
         )}
 
@@ -364,10 +473,23 @@ export default function DashboardPage() {
                         Résumé
                       </button>
                       <button
-                        onClick={() => router.push(`/documents/${doc.id}/quiz`)}
+                        onClick={() => router.push(`/generate-quiz/${doc.id}`)}
                         className="rounded-lg bg-[#171412] px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[#2a2521]"
                       >
                         Quiz
+                      </button>
+                      <button
+                        onClick={() => handleDeleteDocument(doc.id, doc.filename)}
+                        disabled={deletingDocumentId === doc.id}
+                        aria-label={`Supprimer ${doc.filename}`}
+                        title="Supprimer le document"
+                        className="rounded-lg border border-[#E5E2DA] px-2 py-1.5 text-xs text-[#6B6B66] transition-colors hover:border-red-200 hover:bg-red-50 hover:text-red-700 disabled:opacity-50"
+                      >
+                        {deletingDocumentId === doc.id ? (
+                          <span className="block h-4 w-4 animate-spin rounded-full border-2 border-red-300 border-t-transparent" />
+                        ) : (
+                          <Trash2 className="h-4 w-4" />
+                        )}
                       </button>
                     </div>
                   </li>
@@ -444,13 +566,13 @@ export default function DashboardPage() {
                     }}
                   />
                   <YAxis
-                    domain={[0, 20]}
-                    ticks={[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]}
+                    domain={[0, 100]}
+                    ticks={[0, 20, 40, 60, 80, 100]}
                     tick={{ fill: '#6B6B66', fontSize: 12 }}
                     axisLine={{ stroke: '#E5E2DA' }}
                     tickLine={false}
                     label={{
-                      value: 'Score (/20)',
+                      value: 'Score (%)',
                       angle: -90,
                       position: 'insideLeft',
                       fill: '#6B6B66',
@@ -464,7 +586,7 @@ export default function DashboardPage() {
                       borderRadius: '12px',
                       fontSize: '13px',
                     }}
-                    formatter={(value: number) => [`${value}/20`, 'Score']}
+                    formatter={(value) => [`${Number(value ?? 0)}%`, 'Score']}
                     labelFormatter={(label) => `Tentative #${label}`}
                   />
                   <Line
@@ -483,6 +605,38 @@ export default function DashboardPage() {
       </div>
 
       {/* LOGOUT CONFIRMATION MODAL */}
+      {showProfileEditor && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50 px-4">
+          <form onSubmit={handleSaveProfile} className="w-full max-w-md rounded-2xl bg-white p-6 shadow-lg">
+            <h2 className="mb-5 text-lg font-semibold text-[#171412]">Modifier mon profil</h2>
+            {error && <p role="alert" className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+            <div className="space-y-4">
+              <label className="block text-sm font-medium text-[#171412]">
+                Prénom
+                <input required maxLength={80} value={profileForm.firstname} onChange={(event) => setProfileForm({ ...profileForm, firstname: event.target.value })} className="mt-1.5 w-full rounded-md border border-[#DEDAD0] px-3.5 py-2.5 outline-none focus:border-[#C9A227] focus:ring-2 focus:ring-[#C9A227]/30" />
+              </label>
+              <label className="block text-sm font-medium text-[#171412]">
+                Nom
+                <input required maxLength={80} value={profileForm.lastname} onChange={(event) => setProfileForm({ ...profileForm, lastname: event.target.value })} className="mt-1.5 w-full rounded-md border border-[#DEDAD0] px-3.5 py-2.5 outline-none focus:border-[#C9A227] focus:ring-2 focus:ring-[#C9A227]/30" />
+              </label>
+              <label className="block text-sm font-medium text-[#171412]">
+                Adresse e-mail
+                <input required type="email" value={profileForm.email} onChange={(event) => setProfileForm({ ...profileForm, email: event.target.value })} className="mt-1.5 w-full rounded-md border border-[#DEDAD0] px-3.5 py-2.5 outline-none focus:border-[#C9A227] focus:ring-2 focus:ring-[#C9A227]/30" />
+              </label>
+            </div>
+            <div className="mt-6 flex gap-3">
+              <button type="button" onClick={() => { setShowProfileEditor(false); setError(null); }} className="flex-1 rounded-lg border border-[#E5E2DA] px-4 py-2 text-sm font-medium text-[#171412] hover:bg-[#F3F1EB]">
+                Annuler
+              </button>
+              <button type="submit" disabled={savingProfile} className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-[#171412] px-4 py-2 text-sm font-medium text-white hover:bg-[#2a2521] disabled:opacity-60">
+                {savingProfile ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" /> : <Save className="h-4 w-4" />}
+                Enregistrer
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
       {showLogoutConfirm && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50">
           <div className="mx-4 max-w-sm rounded-2xl bg-white p-6 shadow-lg sm:mx-0">

@@ -3,7 +3,7 @@ from sqlalchemy import Integer
 from sqlalchemy import ForeignKey
 from sqlalchemy import DateTime
 
-from datetime import datetime
+from app.core.time import utcnow
 
 from app.db.database import Base
 
@@ -21,13 +21,15 @@ class QuizAttempt(Base):
     user_id = Column(
         Integer,
         ForeignKey("users.id"),
-        nullable=False
+        nullable=False,
+        index=True,
     )
 
     quiz_id = Column(
         Integer,
         ForeignKey("quizzes.id"),
-        nullable=False
+        nullable=False,
+        index=True,
     )
 
     score = Column(
@@ -42,5 +44,5 @@ class QuizAttempt(Base):
 
     created_at = Column(
         DateTime,
-        default=datetime.utcnow
+        default=utcnow
     )

@@ -1,6 +1,7 @@
 from sqlalchemy import Column
 from sqlalchemy import Integer
 from sqlalchemy import String
+from sqlalchemy.orm import relationship
 
 from app.db.database import Base
 
@@ -16,3 +17,7 @@ class User(Base):
     email = Column(String, unique=True)
 
     hashed_password = Column(String)
+    token_version = Column(Integer, nullable=False, default=0, server_default="0")
+
+    documents = relationship("Document", back_populates="owner")
+    conversations = relationship("Conversation", back_populates="owner", cascade="all, delete-orphan")

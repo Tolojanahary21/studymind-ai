@@ -1,8 +1,5 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class QuizSubmitRequest(BaseModel):
-
-    score: int
-
-    total_questions: int
+    answers: dict[int, str] = Field(min_length=1, max_length=100)
